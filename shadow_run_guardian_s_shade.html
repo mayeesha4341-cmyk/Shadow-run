@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Shadow Run: Guardian's Shade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+    h1, h2, .game-font {
+      font-family: 'Fredoka', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    @keyframes pulse-fast {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.06); }
+    }
+    .danger-pulse {
+      animation: pulse-fast 0.45s infinite ease-in-out;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%);
+      box-shadow: 0 6px 0 #0369a1, 0 12px 20px rgba(2, 132, 199, 0.4);
+      transition: all 0.1s ease;
+    }
+    .btn-primary:active {
+      transform: translateY(4px);
+      box-shadow: 0 2px 0 #0369a1, 0 6px 12px rgba(2, 132, 199, 0.4);
+    }
+    .btn-sprint {
+      background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+      box-shadow: 0 5px 0 #92400e, 0 10px 20px rgba(217, 119, 6, 0.45);
+    }
+    .btn-sprint:active, .btn-sprint.active {
+      transform: translateY(3px) scale(0.97);
+      box-shadow: 0 2px 0 #92400e;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen relative text-white">
+
+  <!-- Main Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Top HUD Overlay -->
+  <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-3 sm:p-4 pointer-events-none flex flex-col gap-2 max-w-4xl mx-auto">
+    <div class="flex items-center justify-between gap-2 sm:gap-4">
+      <!-- Sun Timer / Heat Tolerance Gauge -->
+      <div id="timerBox" class="glass-panel rounded-2xl p-2.5 sm:p-3 flex-1 transition-all duration-150">
+        <div class="flex items-center justify-between mb-1">
+          <div class="flex items-center gap-1.5">
+            <span id="sunStatusIcon" class="text-base sm:text-lg">⛅</span>
+            <span class="text-xs sm:text-sm font-extrabold tracking-wide uppercase text-sky-200">Sun Timer</span>
+          </div>
+          <span id="timerText" class="text-xs sm:text-sm font-extrabold text-amber-300">100%</span>
+        </div>
+        <!-- Shrinking / Narrowing Timer Bar -->
+        <div class="w-full h-3.5 sm:h-4 bg-slate-900/90 rounded-full overflow-hidden p-0.5 border border-white/15 relative">
+          <div id="sunTimerBar" class="h-full rounded-full transition-all duration-75 bg-gradient-to-r from-rose-500 via-amber-400 to-sky-400" style="width: 100%;"></div>
+        </div>
+        <div class="flex justify-between items-center mt-1 text-[10px] sm:text-xs font-semibold">
+          <span id="zoneStatusLabel" class="text-indigo-300">Safe Shadow Zone</span>
+          <span id="urgencyLabel" class="text-amber-300 hidden">🔥 HEAT RUSH! RUN FASTER!</span>
+        </div>
+      </div>
+
+      <!-- Stage & Controls -->
+      <div class="flex flex-col items-end gap-1.5 pointer-events-auto">
+        <div class="flex items-center gap-1.5">
+          <div class="glass-panel px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-sky-300">
+            Stage <span id="stageNum" class="text-white">1</span>/3
+          </div>
+          <button id="muteBtn" class="glass-panel p-2 rounded-xl hover:bg-slate-800/90 text-sm" title="Toggle Sound">🔊</button>
+          <button id="pauseBtn" class="glass-panel p-2 rounded-xl hover:bg-slate-800/90 text-sm" title="Pause">⏸️</button>
+        </div>
+        <!-- Sprint Stamina Mini Bar -->
+        <div class="glass-panel px-2.5 py-1.5 rounded-xl w-32 sm:w-40">
+          <div class="flex justify-between text-[10px] font-bold text-amber-200 mb-0.5">
+            <span>⚡ SPRINT</span>
+            <span id="staminaText">100%</span>
+          </div>
+          <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden">
+            <div id="staminaBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 rounded-full" style="width: 100%;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Distance Progress Tracker to Guardian Shade -->
+    <div class="glass-panel rounded-full px-3 py-1.5 flex items-center gap-2.5">
+      <span class="text-xs font-bold text-sky-300 whitespace-nowrap">🏃‍♀️ Start</span>
+      <div class="flex-1 h-2 bg-slate-800 rounded-full relative overflow-visible">
+        <div id="progressBar" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 rounded-full" style="width: 0%;"></div>
+        <div id="progressRunnerDot" class="w-3.5 h-3.5 rounded-full bg-white border-2 border-sky-500 shadow absolute top-1/2 -translate-y-1/2 -translate-x-1/2" style="left: 0%;"></div>
+      </div>
+      <span class="text-xs font-bold text-emerald-300 whitespace-nowrap">🌳 Guardian Shade (<span id="distLeftText">0m</span>)</span>
+    </div>
+  </div>
+
+  <!-- Mobile / On-Screen Controls (Bottom Overlay) -->
+  <div id="mobileControls" class="hidden fixed bottom-4 left-4 right-4 z-20 pointer-events-none flex items-end justify-between max-w-4xl mx-auto">
+    <!-- Virtual Joystick / D-pad hint -->
+    <div id="touchPadZone" class="pointer-events-auto w-28 h-28 sm:w-32 sm:h-32 rounded-full glass-panel border-2 border-white/20 flex items-center justify-center relative opacity-85">
+      <div id="touchStick" class="w-11 h-11 rounded-full bg-sky-400/80 border-2 border-white shadow-lg transition-transform duration-75"></div>
+      <span class="absolute -top-5 text-[10px] font-bold text-slate-300 uppercase tracking-wider">Drag / WASD</span>
+    </div>
+
+    <!-- Sprint Dash Button -->
+    <button id="mobileSprintBtn" class="pointer-events-auto btn-sprint w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center text-slate-950 font-extrabold border-2 border-yellow-200 shadow-xl">
+      <span class="text-xl sm:text-2xl">⚡</span>
+      <span class="text-xs sm:text-sm tracking-tight">SPRINT</span>
+    </button>
+  </div>
+
+  <!-- Start Screen Modal -->
+  <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center border border-sky-400/30">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/30 text-sky-300 text-xs font-bold mb-3">
+        <span>☀️ 70% Sun Field</span>
+        <span>•</span>
+        <span>🌑 30% Shadow Sanctuary</span>
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-bold text-white mb-2 tracking-tight">
+        Shadow Run:<br/>
+        <span class="text-transparent bg-clip-text bg-gradient-to-r from-sky-300 via-cyan-200 to-emerald-300">Guardian's Shade</span>
+      </h1>
+      <p class="text-slate-300 text-sm sm:text-base mb-4 leading-relaxed">
+        Two best friends in <span class="text-sky-300 font-semibold">sky-blue kamiz &amp; white aprons</span>—one in a <span class="text-white font-semibold">white hijab &amp; black mask</span>, the other with <span class="text-amber-200 font-semibold">twin ponytails &amp; burgundy glasses</span>—must sprint across the sun-scorched field to reach the <span class="text-emerald-300 font-semibold">Guardian Shade</span>!
+      </p>
+
+      <!-- Live Character Preview Badge on Start Screen -->
+      <div class="flex justify-center mb-4">
+        <div class="bg-slate-900/75 border border-sky-400/25 rounded-2xl px-4 py-2 flex items-center gap-3">
+          <canvas id="previewCanvas" width="130" height="74" class="rounded-xl bg-indigo-950/80 border border-indigo-400/20"></canvas>
+          <div class="text-left text-xs space-y-1">
+            <div class="text-sky-200 font-bold">👭 Best Friends Duo</div>
+            <div class="text-slate-300">• White Hijab &amp; Black Mask</div>
+            <div class="text-rose-200">• Twin Ponytails &amp; <span class="text-rose-300 font-bold">Burgundy Glasses</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rules Quick Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mb-6">
+        <div class="bg-slate-900/80 p-3 rounded-2xl border border-indigo-400/25">
+          <div class="text-lg mb-1">🌑 Safe Shade</div>
+          <p class="text-xs text-slate-300">Only 30% of the field has cool shadows. Stay inside to protect your Sun Timer &amp; recharge sprint!</p>
+        </div>
+        <div class="bg-slate-900/80 p-3 rounded-2xl border border-amber-400/35">
+          <div class="text-lg mb-1">⚠️ Imposter Rays</div>
+          <p class="text-xs text-slate-300">Beware sneaky <span class="text-amber-300 font-bold">Imposter Sun Rays</span> hiding inside shadows! Touching sunlight narrows your timer.</p>
+        </div>
+        <div class="bg-slate-900/80 p-3 rounded-2xl border border-rose-400/30">
+          <div class="text-lg mb-1">🔥 Heat Rush</div>
+          <p class="text-xs text-slate-300">As your Sun Timer narrows, heat builds up—use <span class="text-yellow-300 font-bold">SPACE / Sprint</span> to dash faster!</p>
+        </div>
+      </div>
+
+      <button id="startBtn" class="btn-primary w-full py-3.5 sm:py-4 rounded-2xl text-white font-extrabold text-lg tracking-wide cursor-pointer">
+        RUN TO GUARDIAN SHADE ▶
+      </button>
+      <p class="text-[11px] text-slate-400 mt-3">Controls: Arrow Keys / WASD or Touch Drag to move • Space / Shift to Sprint</p>
+    </div>
+  </div>
+
+  <!-- Stage Clear / Game Over / Victory Overlay -->
+  <div id="endScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-8 text-center border border-white/20">
+      <div id="endEmoji" class="text-5xl mb-3">🌳</div>
+      <h2 id="endTitle" class="text-2xl sm:text-3xl font-bold text-white mb-2">Guardian Shade Reached!</h2>
+      <p id="endSubtitle" class="text-slate-300 text-sm mb-5">Both friends made it safely out of the blazing sun!</p>
+
+      <div class="bg-slate-900/90 rounded-2xl p-4 mb-6 grid grid-cols-2 gap-3 border border-white/10">
+        <div>
+          <div class="text-[11px] uppercase text-slate-400 font-bold">Sun Timer Left</div>
+          <div id="statTimerLeft" class="text-xl font-extrabold text-sky-300">68%</div>
+        </div>
+        <div>
+          <div class="text-[11px] uppercase text-slate-400 font-bold">Imposter Hits</div>
+          <div id="statImposterHits" class="text-xl font-extrabold text-amber-300">0</div>
+        </div>
+      </div>
+
+      <button id="nextActionBtn" class="btn-primary w-full py-3.5 rounded-2xl text-white font-extrabold text-base sm:text-lg cursor-pointer">
+        Next Stage ▶
+      </button>
+    </div>
+  </div>
+
+  <!-- Pause Overlay -->
+  <div id="pauseScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl max-w-xs w-full p-6 text-center">
+      <h2 class="text-2xl font-bold text-white mb-2">Game Paused</h2>
+      <p class="text-xs text-slate-300 mb-5">Catch your breath in the shade!</p>
+      <div class="flex flex-col gap-2.5">
+        <button id="resumeBtn" class="btn-primary w-full py-3 rounded-xl font-bold text-white">Resume Run</button>
+        <button id="restartStageBtn" class="w-full py-2.5 rounded-xl font-bold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-white/10">Restart Stage</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * SHADOW RUN: GUARDIAN'S SHADE
+     * Single-file HTML5 Canvas 2D Arcade Stealth-Runner
+     */
+
+    // --- AUDIO ENGINE (Web Audio API Synthesized Sound Effects) ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.muted = false;
+        this.stepTimer = 0;
+        this.heartbeatTimer = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      toggleMute() {
+        this.muted = !this.muted;
+        return this.muted;
+      }
+
+      playTone(freq, type, duration, vol = 0.12, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+
+      playFootstep(inShade) {
+        if (this.muted || !this.ctx) return;
+        this.playTone(inShade ? 150 : 210, 'triangle', 0.055, 0.045, 70);
+      }
+
+      playImposterAlert() {
+        if (this.muted || !this.ctx) return;
+        // Sharp warning sizzle + high chime
+        this.playTone(680, 'sawtooth', 0.18, 0.14, 320);
+        setTimeout(() => this.playTone(880, 'sine', 0.14, 0.11, 520), 60);
+      }
+
+      playSprintWhoosh() {
+        if (this.muted || !this.ctx) return;
+        this.playTone(240, 'sine', 0.22, 0.12, 560);
+      }
+
+      playHeartbeat() {
+        if (this.muted || !this.ctx) return;
+        this.playTone(95, 'sine', 0.11, 0.16, 45);
+        setTimeout(() => this.playTone(85, 'sine', 0.12, 0.12, 40), 130);
+      }
+
+      playVictory() {
+        if (this.muted || !this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 'triangle', 0.28, 0.14), idx * 110);
+        });
+      }
+
+      playGameOver() {
+        if (this.muted || !this.ctx) return;
+        const notes = [392, 349.23, 311.13, 261.63];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 'sawtooth', 0.28, 0.1), idx * 140);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // --- CANVAS & DOM SETUP ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const previewCanvas = document.getElementById('previewCanvas');
+    const previewCtx = previewCanvas ? previewCanvas.getContext('2d') : null;
+
+    const hudEl = document.getElementById('hud');
+    const mobileControlsEl = document.getElementById('mobileControls');
+    const startScreenEl = document.getElementById('startScreen');
+    const endScreenEl = document.getElementById('endScreen');
+    const pauseScreenEl = document.getElementById('pauseScreen');
+
+    const sunTimerBar = document.getElementById('sunTimerBar');
+    const timerText = document.getElementById('timerText');
+    const timerBox = document.getElementById('timerBox');
+    const sunStatusIcon = document.getElementById('sunStatusIcon');
+    const zoneStatusLabel = document.getElementById('zoneStatusLabel');
+    const urgencyLabel = document.getElementById('urgencyLabel');
+    const stageNumEl = document.getElementById('stageNum');
+    const staminaBar = document.getElementById('staminaBar');
+    const staminaText = document.getElementById('staminaText');
+    const progressBar = document.getElementById('progressBar');
+    const progressRunnerDot = document.getElementById('progressRunnerDot');
+    const distLeftText = document.getElementById('distLeftText');
+
+    // --- GAME CONSTANTS & STATE ---
+    const STAGES = [
+      {
+        stage: 1,
+        name: "Morning Courtyard",
+        courseLength: 3600,
+        shadeRatio: 0.30, // ~30% shadow, 70% sunlight
+        imposterChance: 0.55,
+        raySpeedMult: 1.0,
+        baseDrain: 11.5, // % per second in open sunlight
+        imposterDrain: 19.0 // % per second in imposter sun ray
+      },
+      {
+        stage: 2,
+        name: "Noon Canopy Crossing",
+        courseLength: 4600,
+        shadeRatio: 0.30,
+        imposterChance: 0.72,
+        raySpeedMult: 1.35,
+        baseDrain: 13.0,
+        imposterDrain: 22.0
+      },
+      {
+        stage: 3,
+        name: "Blazing Zenith Sprint",
+        courseLength: 5600,
+        shadeRatio: 0.29,
+        imposterChance: 0.88,
+        raySpeedMult: 1.7,
+        baseDrain: 14.5,
+        imposterDrain: 25.0
+      }
+    ];
+
+    let gameState = 'START'; // START, PLAYING, PAUSED, STAGE_CLEAR, VICTORY, GAMEOVER
+    let currentStageIdx = 0;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+
+    // World & Camera
+    let fieldWidth = 640;
+    let fieldLeft = 0;
+    let cameraY = 0;
+    let worldTime = 0;
+
+    // Player Duo State
+    const player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      baseSpeed: 235,
+      stamina: 100,
+      isSprinting: false,
+      sunTimer: 100, // 100 -> 0 (narrows as sun hits)
+      inShade: true,
+      hitByImposter: false,
+      imposterCooldown: 0,
+      imposterHitsCount: 0,
+      runCycle: 0,
+      sweatParticles: [],
+      sunSparks: []
+    };
+
+    // Level Entities
+    let shadowZones = []; // Safe 30% shadow polygons/circles/rects
+    let imposterRays = []; // Deceptive sun rays inside the shadows!
+    let fieldDecor = []; // Grass tufts, flowers, pebbles
+    let floatingAlerts = []; // "+HEAT!" / "IMPOSTER RAY!" text popups
+
+    // Input State
+    const keys = {
+      ArrowUp: false, KeyW: false,
+      ArrowDown: false, KeyS: false,
+      ArrowLeft: false, KeyA: false,
+      ArrowRight: false, KeyD: false,
+      Space: false, ShiftLeft: false, ShiftRight: false
+    };
+
+    const touchInput = {
+      active: false,
+      dx: 0,
+      dy: 0,
+      sprint: false
+    };
+
+    // --- RESIZE HANDLER ---
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width;
+      canvas.height = height;
+      fieldWidth = Math.min(680, Math.max(330, width * 0.92));
+      fieldLeft = (width - fieldWidth) / 2;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    // --- LEVEL GENERATOR (70% Sunlight / 30% Safe Shadow + Imposter Rays) ---
+    function buildStage(stageIdx) {
+      const cfg = STAGES[stageIdx];
+      shadowZones = [];
+      imposterRays = [];
+      fieldDecor = [];
+      floatingAlerts = [];
+
+      player.x = width / 2;
+      player.y = 0;
+      player.vx = 0;
+      player.vy = 0;
+      player.stamina = 100;
+      player.sunTimer = 100;
+      player.inShade = true;
+      player.hitByImposter = false;
+      player.imposterCooldown = 0;
+      player.imposterHitsCount = 0;
+      player.sweatParticles = [];
+      player.sunSparks = [];
+
+      // 1. Starting Safe Shade Pavilion
+      shadowZones.push({
+        type: 'rect',
+        x: fieldLeft,
+        y: -260,
+        w: fieldWidth,
+        h: 420,
+        label: 'Start Shade',
+        canHaveImposter: false
+      });
+
+      // 2. Generate Shadow Pockets along the field so total shadow area ≈ 30% of field area
+      const totalFieldArea = fieldWidth * cfg.courseLength;
+      const targetShadowArea = totalFieldArea * cfg.shadeRatio;
+      let accumulatedShadowArea = 0;
+
+      let cursorY = 260;
+      let sideToggle = 0;
+
+      while (cursorY < cfg.courseLength - 280) {
+        const stepY = 240 + Math.random() * 140;
+        const zoneW = fieldWidth * (0.36 + Math.random() * 0.22);
+        const zoneH = 150 + Math.random() * 95;
+
+        // Alternate left, center, right pockets for dynamic weaving
+        let zoneX;
+        if (sideToggle % 3 === 0) {
+          zoneX = fieldLeft + 18 + Math.random() * (fieldWidth * 0.14);
+        } else if (sideToggle % 3 === 1) {
+          zoneX = fieldLeft + fieldWidth - zoneW - 18 - Math.random() * (fieldWidth * 0.14);
+        } else {
+          zoneX = fieldLeft + (fieldWidth - zoneW) / 2 + (Math.random() - 0.5) * 60;
+        }
+        sideToggle++;
+
+        // Keep ratio tightly calibrated around 30%
+        if (accumulatedShadowArea + zoneW * zoneH <= targetShadowArea * 1.08) {
+          const shadowObj = {
+            type: 'roundRect',
+            x: zoneX,
+            y: cursorY,
+            w: zoneW,
+            h: zoneH,
+            r: 36,
+            canHaveImposter: true,
+            treeSeed: Math.random()
+          };
+          shadowZones.push(shadowObj);
+          accumulatedShadowArea += zoneW * zoneH;
+
+          // Spawn 1 or 2 deceptive Imposter Sun Rays INSIDE this safe shadow!
+          if (Math.random() < cfg.imposterChance) {
+            const rayCount = (stageIdx >= 1 && Math.random() < 0.4) ? 2 : 1;
+            for (let i = 0; i < rayCount; i++) {
+              const radius = 24 + Math.random() * 14;
+              const behavior = ['patrolX', 'patrolY', 'pulse'][Math.floor(Math.random() * 3)];
+              imposterRays.push({
+                parent: shadowObj,
+                baseX: zoneX + zoneW * (0.28 + Math.random() * 0.44),
+                baseY: cursorY + zoneH * (0.28 + Math.random() * 0.44),
+                x: 0,
+                y: 0,
+                radius: radius,
+                currentRadius: radius,
+                behavior: behavior,
+                phase: Math.random() * Math.PI * 2,
+                speed: (1.2 + Math.random() * 1.1) * cfg.raySpeedMult,
+                rangeX: Math.max(16, zoneW * 0.28),
+                rangeY: Math.max(14, zoneH * 0.25),
+                activeIntensity: 1
+              });
+            }
+          }
+        }
+
+        cursorY += stepY;
+      }
+
+      // 3. Finish Line: GUARDIAN SHADE Sanctuary
+      shadowZones.push({
+        type: 'guardian',
+        x: fieldLeft,
+        y: cfg.courseLength,
+        w: fieldWidth,
+        h: 420,
+        canHaveImposter: false
+      });
+
+      // 4. Decorative grass blades & wildflowers across the field
+      for (let y = -200; y < cfg.courseLength + 350; y += 38) {
+        for (let i = 0; i < 4; i++) {
+          fieldDecor.push({
+            x: fieldLeft + 16 + Math.random() * (fieldWidth - 32),
+            y: y + (Math.random() - 0.5) * 28,
+            type: Math.random() < 0.22 ? 'flower' : 'grass',
+            color: Math.random() < 0.5 ? '#fef08a' : '#ffffff',
+            size: 3 + Math.random() * 3
+          });
+        }
+      }
+    }
+
+    // --- COLLISION HELPERS ---
+    function pointInShadowZone(px, py, zone) {
+      if (zone.type === 'rect' || zone.type === 'guardian') {
+        return px >= zone.x && px <= zone.x + zone.w && py >= zone.y && py <= zone.y + zone.h;
+      }
+      // Rounded rectangle check with slight forgiving padding
+      const pad = 4;
+      return (
+        px >= zone.x - pad &&
+        px <= zone.x + zone.w + pad &&
+        py >= zone.y - pad &&
+        py <= zone.y + zone.h + pad
+      );
+    }
+
+    function addFloatingAlert(text, x, y, color = '#fbbf24') {
+      floatingAlerts.push({
+        text,
+        x,
+        y,
+        color,
+        life: 1.0
+      });
+    }
+
+    // --- UPDATE LOOP ---
+    function update(dt) {
+      if (gameState !== 'PLAYING') return;
+
+      worldTime += dt;
+      const cfg = STAGES[currentStageIdx];
+
+      // 1. Update Imposter Sun Rays movement & pulsing inside shadows
+      for (const ray of imposterRays) {
+        ray.phase += dt * ray.speed;
+        if (ray.behavior === 'patrolX') {
+          ray.x = ray.baseX + Math.sin(ray.phase) * ray.rangeX;
+          ray.y = ray.baseY + Math.cos(ray.phase * 0.7) * 8;
+          ray.currentRadius = ray.radius;
+          ray.activeIntensity = 1;
+        } else if (ray.behavior === 'patrolY') {
+          ray.x = ray.baseX + Math.sin(ray.phase * 0.8) * 10;
+          ray.y = ray.baseY + Math.cos(ray.phase) * ray.rangeY;
+          ray.currentRadius = ray.radius;
+          ray.activeIntensity = 1;
+        } else {
+          // Deceptive flickering/pulsing sunbeam that disguises itself briefly then flares bright!
+          ray.x = ray.baseX;
+          ray.y = ray.baseY;
+          const wave = (Math.sin(ray.phase * 1.5) + 1) * 0.5; // 0..1
+          ray.activeIntensity = 0.25 + wave * 0.75;
+          ray.currentRadius = ray.radius * (0.55 + wave * 0.6);
+        }
+      }
+
+      // 2. Gather Player Input (Keyboard + Touch)
+      let moveX = 0;
+      let moveY = 0;
+      if (keys.ArrowLeft || keys.KeyA) moveX -= 1;
+      if (keys.ArrowRight || keys.KeyD) moveX += 1;
+      if (keys.ArrowUp || keys.KeyW) moveY += 1; // Forward toward Guardian Shade (+Y in world progress)
+      if (keys.ArrowDown || keys.KeyS) moveY -= 1;
+
+      if (touchInput.active) {
+        moveX += touchInput.dx;
+        moveY += touchInput.dy;
+      }
+
+      // Normalize movement vector
+      const mag = Math.hypot(moveX, moveY);
+      if (mag > 1) {
+        moveX /= mag;
+        moveY /= mag;
+      }
+
+      // 3. Dynamic Speed & Urgency Scaling:
+      // As Sun Timer gets narrower (closer to 0), heat panic drives their base speed higher!
+      const heatUrgencyFactor = 1 + ((100 - player.sunTimer) / 100) * 0.42;
+
+      const wantsSprint = keys.Space || keys.ShiftLeft || keys.ShiftRight || touchInput.sprint;
+      if (wantsSprint && player.stamina > 4 && mag > 0.05) {
+        if (!player.isSprinting) {
+          sound.playSprintWhoosh();
+        }
+        player.isSprinting = true;
+        player.stamina = Math.max(0, player.stamina - 34 * dt);
+      } else {
+        player.isSprinting = false;
+        // Stamina recharges fast in shade, slowly in open sun
+        const rechargeRate = player.inShade ? 28 : 9;
+        player.stamina = Math.min(100, player.stamina + rechargeRate * dt);
+      }
+
+      const sprintMult = player.isSprinting ? 1.55 : 1.0;
+      const finalSpeed = player.baseSpeed * heatUrgencyFactor * sprintMult;
+
+      player.vx = moveX * finalSpeed;
+      player.vy = moveY * finalSpeed;
+
+      player.x += player.vx * dt;
+      player.y += player.vy * dt;
+
+      // Keep both friends inside field boundaries
+      const margin = 38;
+      player.x = Math.max(fieldLeft + margin, Math.min(fieldLeft + fieldWidth - margin, player.x));
+      player.y = Math.max(-180, player.y);
+
+      // Running leg/ponytail animation cycle
+      const speedMag = Math.hypot(player.vx, player.vy);
+      if (speedMag > 10) {
+        player.runCycle += dt * (speedMag * 0.048);
+        sound.stepTimer -= dt * (player.isSprinting ? 1.5 : 1.0);
+        if (sound.stepTimer <= 0) {
+          sound.playFootstep(player.inShade);
+          sound.stepTimer = 0.24;
+        }
+      }
+
+      // 4. Evaluate Lighting Exposure (Two friends side-by-side: left & right offsets)
+      const friend1Pos = { x: player.x - 16, y: player.y };
+      const friend2Pos = { x: player.x + 16, y: player.y };
+
+      let f1InShadow = false;
+      let f2InShadow = false;
+      for (const z of shadowZones) {
+        if (pointInShadowZone(friend1Pos.x, friend1Pos.y, z)) f1InShadow = true;
+        if (pointInShadowZone(friend2Pos.x, friend2Pos.y, z)) f2InShadow = true;
+      }
+
+      const bothInShadow = f1InShadow && f2InShadow;
+      const anyInShadow = f1InShadow || f2InShadow;
+
+      // Check Imposter Sun Ray collision inside shadow zones!
+      let hitImposterNow = false;
+      for (const ray of imposterRays) {
+        if (ray.activeIntensity < 0.45) continue; // Dim phase is safe
+        const d1 = Math.hypot(friend1Pos.x - ray.x, friend1Pos.y - ray.y);
+        const d2 = Math.hypot(friend2Pos.x - ray.x, friend2Pos.y - ray.y);
+        if (d1 < ray.currentRadius + 10 || d2 < ray.currentRadius + 10) {
+          hitImposterNow = true;
+          break;
+        }
+      }
+
+      if (player.imposterCooldown > 0) {
+        player.imposterCooldown -= dt;
+      }
+
+      if (hitImposterNow) {
+        player.inShade = false;
+        player.hitByImposter = true;
+        player.sunTimer = Math.max(0, player.sunTimer - cfg.imposterDrain * dt);
+
+        if (player.imposterCooldown <= 0) {
+          player.imposterCooldown = 1.1;
+          player.imposterHitsCount++;
+          sound.playImposterAlert();
+          addFloatingAlert('⚠️ IMPOSTER SUN RAY!', player.x, player.y + 35, '#fb7185');
+        }
+      } else if (bothInShadow) {
+        player.inShade = true;
+        player.hitByImposter = false;
+        // Cool shade stabilizes timer (very gentle passive recovery up to safe floor)
+        player.sunTimer = Math.min(100, player.sunTimer + 2.2 * dt);
+      } else if (anyInShadow) {
+        // Half in sun, half in shade -> slower drain
+        player.inShade = false;
+        player.hitByImposter = false;
+        player.sunTimer = Math.max(0, player.sunTimer - (cfg.baseDrain * 0.55) * dt);
+      } else {
+        // Exposed to the 70% harsh sunlight!
+        player.inShade = false;
+        player.hitByImposter = false;
+        player.sunTimer = Math.max(0, player.sunTimer - cfg.baseDrain * dt);
+      }
+
+      // Heartbeat cue when timer gets critically narrow (< 32%)
+      if (player.sunTimer < 32 && player.sunTimer > 0) {
+        sound.heartbeatTimer -= dt;
+        if (sound.heartbeatTimer <= 0) {
+          sound.playHeartbeat();
+          sound.heartbeatTimer = Math.max(0.32, player.sunTimer / 45);
+        }
+      }
+
+      // 5. Sweat & Sun Spark Particles
+      if (!player.inShade || player.sunTimer < 45) {
+        if (Math.random() < (player.hitByImposter ? 0.65 : 0.28)) {
+          player.sweatParticles.push({
+            x: player.x + (Math.random() - 0.5) * 44,
+            y: player.y + 18,
+            vx: (Math.random() - 0.5) * 35,
+            vy: 25 + Math.random() * 35,
+            life: 0.65,
+            color: player.hitByImposter ? '#fde047' : '#7dd3fc'
+          });
+        }
+      }
+      for (let i = player.sweatParticles.length - 1; i >= 0; i--) {
+        const p = player.sweatParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) player.sweatParticles.splice(i, 1);
+      }
+
+      // Update floating alerts
+      for (let i = floatingAlerts.length - 1; i >= 0; i--) {
+        const a = floatingAlerts[i];
+        a.y += 35 * dt;
+        a.life -= dt * 0.9;
+        if (a.life <= 0) floatingAlerts.splice(i, 1);
+      }
+
+      // 6. Smooth Camera Follow (keeps players near lower-third of screen so they see ahead)
+      const targetCamY = player.y - height * 0.25;
+      cameraY += (targetCamY - cameraY) * Math.min(1, dt * 8);
+
+      // 7. Check Win / Lose Conditions
+      if (player.sunTimer <= 0) {
+        triggerEndState('GAMEOVER');
+      } else if (player.y >= cfg.courseLength + 45) {
+        if (currentStageIdx < STAGES.length - 1) {
+          triggerEndState('STAGE_CLEAR');
+        } else {
+          triggerEndState('VICTORY');
+        }
+      }
+
+      updateHUD(cfg);
+    }
+
+    function updateHUD(cfg) {
+      const pct = Math.ceil(player.sunTimer);
+      sunTimerBar.style.width = `${player.sunTimer}%`;
+      timerText.textContent = `${pct}%`;
+
+      if (player.hitByImposter) {
+        sunStatusIcon.textContent = '🚨';
+        zoneStatusLabel.textContent = 'IMPOSTER SUN RAY HIT!';
+        zoneStatusLabel.className = 'text-rose-400 font-extrabold';
+      } else if (player.inShade) {
+        sunStatusIcon.textContent = '🌑';
+        zoneStatusLabel.textContent = 'Safe Shadow Sanctuary';
+        zoneStatusLabel.className = 'text-indigo-300 font-bold';
+      } else {
+        sunStatusIcon.textContent = '☀️';
+        zoneStatusLabel.textContent = 'Exposed Sunlight — Find Shade!';
+        zoneStatusLabel.className = 'text-amber-300 font-bold';
+      }
+
+      if (player.sunTimer < 45) {
+        urgencyLabel.classList.remove('hidden');
+        timerBox.classList.add('danger-pulse', 'border-rose-500/60');
+      } else {
+        urgencyLabel.classList.add('hidden');
+        timerBox.classList.remove('danger-pulse', 'border-rose-500/60');
+      }
+
+      staminaBar.style.width = `${player.stamina}%`;
+      staminaText.textContent = `${Math.round(player.stamina)}%`;
+
+      const prog = Math.max(0, Math.min(100, (player.y / cfg.courseLength) * 100));
+      progressBar.style.width = `${prog}%`;
+      progressRunnerDot.style.left = `${prog}%`;
+      const metersLeft = Math.max(0, Math.round((cfg.courseLength - player.y) / 25));
+      distLeftText.textContent = `${metersLeft}m`;
+    }
+
+    // --- RENDERING ENGINE ---
+    function worldToScreenY(wy) {
+      // Higher world Y moves upward on screen
+      return height - (wy - cameraY) - 110;
+    }
+
+    function drawRoundedRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. Outer Surroundings (Schoolyard perimeter walls / trees)
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Scorching 70% Sunlight Field Base
+      const sunGrad = ctx.createLinearGradient(fieldLeft, 0, fieldLeft + fieldWidth, height);
+      sunGrad.addColorStop(0, '#a3e635'); // Bright sun-drenched lime turf
+      sunGrad.addColorStop(0.5, '#bef264');
+      sunGrad.addColorStop(1, '#84cc16');
+      ctx.fillStyle = sunGrad;
+      ctx.fillRect(fieldLeft, 0, fieldWidth, height);
+
+      // Track lane markings on the sunny grass
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([22, 18]);
+      for (let i = 1; i <= 3; i++) {
+        const lx = fieldLeft + (fieldWidth / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(lx, 0);
+        ctx.lineTo(lx, height);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      // Field Border Kerbs
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(fieldLeft - 8, 0, 8, height);
+      ctx.fillRect(fieldLeft + fieldWidth, 0, 8, height);
+
+      // 3. Field Grass & Flowers
+      for (const d of fieldDecor) {
+        const sy = worldToScreenY(d.y);
+        if (sy < -20 || sy > height + 20) continue;
+        if (d.type === 'flower') {
+          ctx.fillStyle = d.color;
+          ctx.beginPath();
+          ctx.arc(d.x, sy, d.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = 'rgba(63, 98, 18, 0.35)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(d.x, sy);
+          ctx.lineTo(d.x - 3, sy - 6);
+          ctx.moveTo(d.x, sy);
+          ctx.lineTo(d.x + 3, sy - 6);
+          ctx.stroke();
+        }
+      }
+
+      // 4. Safe 30% Shadow Zones (Deep Cool Indigo-Blue-Purple Shade)
+      for (const z of shadowZones) {
+        const topScreenY = worldToScreenY(z.y + z.h);
+        const botScreenY = worldToScreenY(z.y);
+        const screenH = botScreenY - topScreenY;
+
+        if (botScreenY < -60 || topScreenY > height + 60) continue;
+
+        ctx.save();
+        if (z.type === 'guardian') {
+          // GUARDIAN SHADE SANCTUARY
+          const gGrad = ctx.createLinearGradient(z.x, topScreenY, z.x, botScreenY);
+          gGrad.addColorStop(0, '#064e3b');
+          gGrad.addColorStop(0.5, '#1e1b4b');
+          gGrad.addColorStop(1, '#312e81');
+          ctx.fillStyle = gGrad;
+          ctx.fillRect(z.x, topScreenY, z.w, screenH);
+
+          // Glowing Sanctuary Border
+          ctx.strokeStyle = '#34d399';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.moveTo(z.x, botScreenY);
+          ctx.lineTo(z.x + z.w, botScreenY);
+          ctx.stroke();
+
+          // Guardian Shade Banner & Canopy Trees
+          ctx.fillStyle = '#6ee7b7';
+          ctx.font = 'bold 20px Fredoka, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('🌳 GUARDIAN SHADE SANCTUARY 🌳', z.x + z.w / 2, botScreenY - 34);
+          ctx.font = '600 13px Plus Jakarta Sans, sans-serif';
+          ctx.fillStyle = '#a7f3d0';
+          ctx.fillText('Cross the emerald line to escape the sun!', z.x + z.w / 2, botScreenY - 14);
+        } else if (z.type === 'rect') {
+          // Start shade
+          ctx.fillStyle = 'rgba(30, 27, 75, 0.84)';
+          ctx.fillRect(z.x, topScreenY, z.w, screenH);
+          ctx.strokeStyle = 'rgba(129, 140, 248, 0.5)';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(z.x, topScreenY, z.w, screenH);
+        } else {
+          // Field Shadow Pocket
+          drawRoundedRect(z.x, topScreenY, z.w, screenH, z.r);
+          ctx.fillStyle = 'rgba(28, 25, 68, 0.86)';
+          ctx.fill();
+
+          // Soft cool rim
+          ctx.strokeStyle = 'rgba(129, 140, 248, 0.55)';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+
+          // Subtle leaf canopy silhouette pattern inside shadow
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+          ctx.beginPath();
+          ctx.arc(z.x + z.w * 0.25, topScreenY + screenH * 0.35, 24, 0, Math.PI * 2);
+          ctx.arc(z.x + z.w * 0.72, topScreenY + screenH * 0.65, 28, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 5. IMPOSTER SUN RAYS (Sneaky beams piercing through the safe shadows!)
+      for (const ray of imposterRays) {
+        const sy = worldToScreenY(ray.y);
+        if (sy < -80 || sy > height + 80) continue;
+
+        ctx.save();
+        // Diagonal sunbeam shaft coming from upper-right sky into the shadow
+        const beamGrad = ctx.createLinearGradient(ray.x + 45, sy - 95, ray.x, sy);
+        beamGrad.addColorStop(0, 'rgba(254, 240, 138, 0)');
+        beamGrad.addColorStop(1, `rgba(253, 224, 71, ${0.26 * ray.activeIntensity})`);
+        ctx.fillStyle = beamGrad;
+        ctx.beginPath();
+        ctx.moveTo(ray.x - ray.currentRadius * 0.7, sy);
+        ctx.lineTo(ray.x + 35, sy - 95);
+        ctx.lineTo(ray.x + 75, sy - 95);
+        ctx.lineTo(ray.x + ray.currentRadius * 0.7, sy);
+        ctx.closePath();
+        ctx.fill();
+
+        // Ground Imposter Sun Spot
+        const spotGrad = ctx.createRadialGradient(ray.x, sy, 3, ray.x, sy, ray.currentRadius);
+        spotGrad.addColorStop(0, `rgba(254, 249, 195, ${0.95 * ray.activeIntensity})`);
+        spotGrad.addColorStop(0.55, `rgba(250, 204, 21, ${0.78 * ray.activeIntensity})`);
+        spotGrad.addColorStop(1, `rgba(249, 115, 22, 0)`);
+
+        ctx.fillStyle = spotGrad;
+        ctx.beginPath();
+        ctx.arc(ray.x, sy, ray.currentRadius, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle warning ring so attentive players can spot the imposter ray!
+        if (ray.activeIntensity > 0.45) {
+          ctx.strokeStyle = `rgba(254, 240, 138, ${0.65 * ray.activeIntensity})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(ray.x, sy, ray.currentRadius * 0.88, worldTime * 2, worldTime * 2 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+        ctx.restore();
+      }
+
+      // 6. DRAW THE TWO BEST FRIENDS SIDE-BY-SIDE
+      const pScreenY = worldToScreenY(player.y);
+      drawFriendsDuo(player.x, pScreenY);
+
+      // 7. Sweat & Sun Spark Particles
+      for (const p of player.sweatParticles) {
+        const sy = worldToScreenY(p.y);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.beginPath();
+        ctx.arc(p.x, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 8. Floating Alerts
+      for (const a of floatingAlerts) {
+        const sy = worldToScreenY(a.y);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, a.life);
+        ctx.font = '800 14px Plus Jakarta Sans, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(a.text, a.x + 1, sy + 1);
+        ctx.fillStyle = a.color;
+        ctx.fillText(a.text, a.x, sy);
+        ctx.restore();
+      }
+
+      // 9. Atmospheric Sunlight Glare & Heat Vignette when Exposed / Low Timer
+      if (!player.inShade || player.sunTimer < 45) {
+        const heatIntensity = player.hitByImposter
+          ? 0.34
+          : Math.max(0.08, ((100 - player.sunTimer) / 100) * 0.32);
+
+        const vig = ctx.createRadialGradient(
+          width / 2, height / 2, width * 0.25,
+          width / 2, height / 2, width * 0.72
+        );
+        vig.addColorStop(0, 'rgba(251, 191, 36, 0)');
+        vig.addColorStop(1, player.hitByImposter
+          ? `rgba(244, 63, 94, ${heatIntensity})`
+          : `rgba(245, 158, 11, ${heatIntensity})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, width, height);
+      }
+    }
+
+    /**
+     * Renders both friends in crisp, expressive detail:
+     * - Uniform: Sky-blue kamiz (tunic) + White apron over it
+     * - Friend 1 (Left): White hijab & Black face mask
+     * - Friend 2 (Right): Short hair with two cute bouncing ponytails + Burgundy glasses
+     */
+    function drawFriendsDuo(centerX, centerY, targetCtx = ctx, cycle = player.runCycle, sprinting = player.isSprinting) {
+      const bob1 = Math.sin(cycle) * 3;
+      const bob2 = Math.sin(cycle + Math.PI) * 3;
+
+      // Sprint aura trail
+      if (sprinting) {
+        targetCtx.save();
+        targetCtx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+        targetCtx.beginPath();
+        targetCtx.ellipse(centerX, centerY + 12, 34, 14, 0, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.restore();
+      }
+
+      // --- FRIEND 1 (Left): White Hijab + Black Mask + Sky-Blue Kamiz + White Apron ---
+      drawCharacter({
+        targetCtx,
+        x: centerX - 17,
+        y: centerY + bob1,
+        legPhase: cycle,
+        isHijabFriend: true
+      });
+
+      // --- FRIEND 2 (Right): Short Hair with Two Ponytails + Burgundy Glasses + Sky-Blue Kamiz + White Apron ---
+      drawCharacter({
+        targetCtx,
+        x: centerX + 17,
+        y: centerY + bob2,
+        legPhase: cycle + Math.PI,
+        isHijabFriend: false
+      });
+
+      // Holding hands / running side-by-side bond line
+      targetCtx.strokeStyle = '#fde68a';
+      targetCtx.lineWidth = 3;
+      targetCtx.beginPath();
+      targetCtx.moveTo(centerX - 6, centerY + 2 + bob1 * 0.5);
+      targetCtx.lineTo(centerX + 6, centerY + 2 + bob2 * 0.5);
+      targetCtx.stroke();
+    }
+
+    function drawCharacter({ targetCtx = ctx, x, y, legPhase, isHijabFriend }) {
+      targetCtx.save();
+
+      // Ground contact shadow
+      targetCtx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+      targetCtx.beginPath();
+      targetCtx.ellipse(x, y + 20, 12, 5, 0, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Running Legs (Salwar / trousers in sky-blue/white + shoes)
+      const leftLegY = Math.sin(legPhase) * 5;
+      const rightLegY = Math.sin(legPhase + Math.PI) * 5;
+
+      targetCtx.fillStyle = '#e0f2fe'; // Light sky salwar pants
+      targetCtx.fillRect(x - 7, y + 8 + leftLegY * 0.4, 5, 10);
+      targetCtx.fillRect(x + 2, y + 8 + rightLegY * 0.4, 5, 10);
+
+      // Dark school shoes
+      targetCtx.fillStyle = '#1e293b';
+      targetCtx.beginPath();
+      targetCtx.arc(x - 4.5, y + 18 + leftLegY * 0.4, 3.2, 0, Math.PI * 2);
+      targetCtx.arc(x + 4.5, y + 18 + rightLegY * 0.4, 3.2, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Sky-Blue Kamiz (Tunic Dress)
+      targetCtx.fillStyle = '#38bdf8'; // Vibrant sky blue
+      targetCtx.beginPath();
+      targetCtx.moveTo(x - 9, y - 5);
+      targetCtx.lineTo(x + 9, y - 5);
+      targetCtx.lineTo(x + 12, y + 12);
+      targetCtx.lineTo(x - 12, y + 12);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.strokeStyle = '#0284c7';
+      targetCtx.lineWidth = 1.4;
+      targetCtx.stroke();
+
+      // Sleeves (Sky Blue)
+      targetCtx.fillStyle = '#38bdf8';
+      targetCtx.beginPath();
+      targetCtx.arc(x - 10, y - 2, 3.8, 0, Math.PI * 2);
+      targetCtx.arc(x + 10, y - 2, 3.8, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // White Apron worn neatly over the Sky-Blue Kamiz
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.beginPath();
+      targetCtx.moveTo(x - 6.5, y - 4);
+      targetCtx.lineTo(x + 6.5, y - 4);
+      targetCtx.lineTo(x + 8.5, y + 10.5);
+      targetCtx.lineTo(x - 8.5, y + 10.5);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.strokeStyle = '#cbd5e1';
+      targetCtx.lineWidth = 1;
+      targetCtx.stroke();
+
+      // Apron pocket detail
+      targetCtx.strokeStyle = '#94a3b8';
+      targetCtx.strokeRect(x - 4, y + 2.5, 8, 4.5);
+
+      // Head & Distinctive Hair / Hijab + Mask / Burgundy Glasses
+      const headY = y - 13;
+
+      if (isHijabFriend) {
+        // FRIEND 1: White Hijab wrapping head & shoulders
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY, 10.5, 0, Math.PI * 2);
+        targetCtx.fill();
+        // Hijab drape over upper chest
+        targetCtx.beginPath();
+        targetCtx.moveTo(x - 9.5, headY + 2);
+        targetCtx.quadraticCurveTo(x, headY + 14, x + 9.5, headY + 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = '#cbd5e1';
+        targetCtx.lineWidth = 1.2;
+        targetCtx.stroke();
+
+        // Warm skin face opening
+        targetCtx.fillStyle = '#fed7aa';
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY + 0.5, 6.8, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Expressive Eyes
+        targetCtx.fillStyle = '#0f172a';
+        targetCtx.beginPath();
+        targetCtx.arc(x - 2.6, headY - 1.2, 1.3, 0, Math.PI * 2);
+        targetCtx.arc(x + 2.6, headY - 1.2, 1.3, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Black Face Mask covering nose & mouth
+        targetCtx.fillStyle = '#111827';
+        targetCtx.beginPath();
+        targetCtx.roundRect(x - 5.5, headY + 0.4, 11, 5.8, 2.2);
+        targetCtx.fill();
+        // Mask ear straps
+        targetCtx.strokeStyle = '#374151';
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
+        targetCtx.moveTo(x - 5.5, headY + 1.5);
+        targetCtx.lineTo(x - 7.5, headY + 0.5);
+        targetCtx.moveTo(x + 5.5, headY + 1.5);
+        targetCtx.lineTo(x + 7.5, headY + 0.5);
+        targetCtx.stroke();
+      } else {
+        // FRIEND 2: Short dark hair with TWO cute bouncing ponytails + BURGUNDY GLASSES!
+        const bounce = Math.sin(legPhase * 1.2) * 2.5;
+
+        // Left & Right Short Ponytails
+        targetCtx.fillStyle = '#1e1b4b';
+        // Left ponytail
+        targetCtx.beginPath();
+        targetCtx.ellipse(x - 11.5, headY - 2 + bounce, 4.2, 6.2, -0.35, 0, Math.PI * 2);
+        targetCtx.fill();
+        // Right ponytail
+        targetCtx.beginPath();
+        targetCtx.ellipse(x + 11.5, headY - 2 - bounce, 4.2, 6.2, 0.35, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Sky-blue hair ties on ponytails
+        targetCtx.fillStyle = '#38bdf8';
+        targetCtx.beginPath();
+        targetCtx.arc(x - 8.2, headY - 3, 2, 0, Math.PI * 2);
+        targetCtx.arc(x + 8.2, headY - 3, 2, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Short hair crown
+        targetCtx.fillStyle = '#1e1b4b';
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY - 1, 9.2, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Face
+        targetCtx.fillStyle = '#fed7aa';
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY + 0.8, 7.2, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // Short hair bangs
+        targetCtx.fillStyle = '#1e1b4b';
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY - 2.2, 7.5, Math.PI, Math.PI * 2);
+        targetCtx.fill();
+
+        // Eyes behind lenses
+        targetCtx.fillStyle = '#0f172a';
+        targetCtx.beginPath();
+        targetCtx.arc(x - 2.9, headY + 0.3, 1.25, 0, Math.PI * 2);
+        targetCtx.arc(x + 2.9, headY + 0.3, 1.25, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        // --- STYLISH BURGUNDY GLASSES ---
+        // Soft tinted glass fill
+        targetCtx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+        targetCtx.beginPath();
+        targetCtx.roundRect(x - 6.1, headY - 2.1, 5.2, 4.4, 1.3);
+        targetCtx.roundRect(x + 0.9, headY - 2.1, 5.2, 4.4, 1.3);
+        targetCtx.fill();
+
+        // Deep Burgundy / Wine Red Frames (#800020 & #6b0f2b)
+        targetCtx.strokeStyle = '#800020';
+        targetCtx.lineWidth = 1.65;
+        targetCtx.beginPath();
+        // Left lens frame
+        targetCtx.roundRect(x - 6.1, headY - 2.1, 5.2, 4.4, 1.3);
+        // Right lens frame
+        targetCtx.roundRect(x + 0.9, headY - 2.1, 5.2, 4.4, 1.3);
+        // Nose bridge
+        targetCtx.moveTo(x - 0.9, headY - 0.2);
+        targetCtx.lineTo(x + 0.9, headY - 0.2);
+        // Temple arms
+        targetCtx.moveTo(x - 6.1, headY - 0.5);
+        targetCtx.lineTo(x - 7.4, headY - 1.1);
+        targetCtx.moveTo(x + 6.1, headY - 0.5);
+        targetCtx.lineTo(x + 7.4, headY - 1.1);
+        targetCtx.stroke();
+
+        // Subtle diagonal lens shine highlight
+        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+        targetCtx.lineWidth = 0.9;
+        targetCtx.beginPath();
+        targetCtx.moveTo(x - 4.8, headY - 1.2);
+        targetCtx.lineTo(x - 3.6, headY + 0.4);
+        targetCtx.moveTo(x + 2.2, headY - 1.2);
+        targetCtx.lineTo(x + 3.4, headY + 0.4);
+        targetCtx.stroke();
+
+        // Determined smile
+        targetCtx.strokeStyle = '#9a3412';
+        targetCtx.lineWidth = 1.2;
+        targetCtx.beginPath();
+        targetCtx.arc(x, headY + 3.6, 2.1, 0.1 * Math.PI, 0.9 * Math.PI);
+        targetCtx.stroke();
+      }
+
+      targetCtx.restore();
+    }
+
+    // --- GAME FLOW & STATE TRANSITIONS ---
+    function startStage(stageIdx) {
+      sound.init();
+      currentStageIdx = stageIdx;
+      stageNumEl.textContent = stageIdx + 1;
+      buildStage(stageIdx);
+      cameraY = player.y - height * 0.25;
+
+      startScreenEl.classList.add('hidden');
+      endScreenEl.classList.add('hidden');
+      pauseScreenEl.classList.add('hidden');
+      hudEl.classList.remove('hidden');
+      mobileControlsEl.classList.remove('hidden');
+
+      gameState = 'PLAYING';
+    }
+
+    function triggerEndState(newState) {
+      gameState = newState;
+      mobileControlsEl.classList.add('hidden');
+
+      const endEmoji = document.getElementById('endEmoji');
+      const endTitle = document.getElementById('endTitle');
+      const endSubtitle = document.getElementById('endSubtitle');
+      const statTimerLeft = document.getElementById('statTimerLeft');
+      const statImposterHits = document.getElementById('statImposterHits');
+      const nextActionBtn = document.getElementById('nextActionBtn');
+
+      statTimerLeft.textContent = `${Math.max(0, Math.ceil(player.sunTimer))}%`;
+      statImposterHits.textContent = `${player.imposterHitsCount}`;
+
+      if (newState === 'STAGE_CLEAR') {
+        sound.playVictory();
+        endEmoji.textContent = '🌳✨';
+        endTitle.textContent = `Stage ${currentStageIdx + 1} Cleared!`;
+        endSubtitle.textContent = 'Both friends reached the Guardian Shade! Ready for the next sun-baked field?';
+        nextActionBtn.textContent = `Start Stage ${currentStageIdx + 2} ▶`;
+      } else if (newState === 'VICTORY') {
+        sound.playVictory();
+        endEmoji.textContent = '🏆🌳';
+        endTitle.textContent = 'Guardian Shade Conquered!';
+        endSubtitle.textContent = 'Incredible teamwork! Both friends outran the blazing sun and every Imposter Sun Ray!';
+        nextActionBtn.textContent = 'Play Again ↻';
+      } else {
+        sound.playGameOver();
+        endEmoji.textContent = '☀️💦';
+        endTitle.textContent = 'Sun Timer Ran Out!';
+        endSubtitle.textContent = 'The scorching sun and imposter rays caught up! Stick closer to the 30% shadows and sprint!';
+        nextActionBtn.textContent = 'Try Stage Again ↻';
+      }
+
+      endScreenEl.classList.remove('hidden');
+    }
+
+    // --- EVENT LISTENERS (Keyboard, Touch, Buttons) ---
+    window.addEventListener('keydown', (e) => {
+      if (e.code in keys) {
+        keys[e.code] = true;
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+      }
+      if (e.code === 'Escape' || e.code === 'KeyP') {
+        togglePause();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code in keys) {
+        keys[e.code] = false;
+      }
+    });
+
+    // Virtual Touch Joystick
+    const touchPadZone = document.getElementById('touchPadZone');
+    const touchStick = document.getElementById('touchStick');
+    let padCenter = { x: 0, y: 0 };
+
+    function handlePadMove(clientX, clientY) {
+      const maxR = 38;
+      let dx = clientX - padCenter.x;
+      let dy = padCenter.y - clientY; // Invert screen Y so dragging up moves forward (+Y)
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      touchInput.dx = dx / maxR;
+      touchInput.dy = dy / maxR;
+      touchStick.style.transform = `translate(${dx}px, ${-dy}px)`;
+    }
+
+    touchPadZone.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sound.init();
+      const rect = touchPadZone.getBoundingClientRect();
+      padCenter = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      touchInput.active = true;
+      touchPadZone.setPointerCapture(e.pointerId);
+      handlePadMove(e.clientX, e.clientY);
+    });
+
+    touchPadZone.addEventListener('pointermove', (e) => {
+      if (!touchInput.active) return;
+      handlePadMove(e.clientX, e.clientY);
+    });
+
+    function resetTouchPad() {
+      touchInput.active = false;
+      touchInput.dx = 0;
+      touchInput.dy = 0;
+      touchStick.style.transform = 'translate(0px, 0px)';
+    }
+    touchPadZone.addEventListener('pointerup', resetTouchPad);
+    touchPadZone.addEventListener('pointercancel', resetTouchPad);
+
+    // Mobile Sprint Button
+    const mobileSprintBtn = document.getElementById('mobileSprintBtn');
+    mobileSprintBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sound.init();
+      touchInput.sprint = true;
+      mobileSprintBtn.classList.add('active');
+    });
+    const stopMobileSprint = () => {
+      touchInput.sprint = false;
+      mobileSprintBtn.classList.remove('active');
+    };
+    mobileSprintBtn.addEventListener('pointerup', stopMobileSprint);
+    mobileSprintBtn.addEventListener('pointercancel', stopMobileSprint);
+    mobileSprintBtn.addEventListener('pointerleave', stopMobileSprint);
+
+    // UI Buttons
+    document.getElementById('startBtn').addEventListener('click', () => startStage(0));
+
+    document.getElementById('nextActionBtn').addEventListener('click', () => {
+      if (gameState === 'STAGE_CLEAR') {
+        startStage(currentStageIdx + 1);
+      } else if (gameState === 'VICTORY') {
+        startStage(0);
+      } else {
+        startStage(currentStageIdx);
+      }
+    });
+
+    const muteBtn = document.getElementById('muteBtn');
+    muteBtn.addEventListener('click', () => {
+      sound.init();
+      const isMuted = sound.toggleMute();
+      muteBtn.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    function togglePause() {
+      if (gameState === 'PLAYING') {
+        gameState = 'PAUSED';
+        pauseScreenEl.classList.remove('hidden');
+      } else if (gameState === 'PAUSED') {
+        gameState = 'PLAYING';
+        pauseScreenEl.classList.add('hidden');
+      }
+    }
+
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('resumeBtn').addEventListener('click', togglePause);
+    document.getElementById('restartStageBtn').addEventListener('click', () => startStage(currentStageIdx));
+
+    // --- MAIN ANIMATION LOOP ---
+    let lastTimestamp = 0;
+    function gameLoop(timestamp) {
+      const dt = Math.min(0.05, (timestamp - lastTimestamp) / 1000 || 0.016);
+      lastTimestamp = timestamp;
+
+      update(dt);
+      draw();
+
+      // Animate start-screen character preview portrait while on start screen
+      if (gameState === 'START' && previewCtx) {
+        previewCtx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+        drawFriendsDuo(previewCanvas.width / 2, 42, previewCtx, timestamp * 0.008, false);
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    window.onload = function () {
+      buildStage(0);
+      cameraY = player.y - height * 0.25;
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
